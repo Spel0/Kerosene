@@ -64,3 +64,6 @@ research/*/*
 tools/re/wardrobe/
 research/vicerpf-src/
 tests/sim/native_db.inc
+
+# Local git worktrees
+/.worktree/
