@@ -94,3 +94,6 @@ done
 # Mod Shop, Saved Vehicles, Brake Power, versions (0.11.1).
 rm -rf run_shop && mkdir -p run_shop/mods/Kerosene && cp -r ../../data/* run_shop/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_shop/" KEROSENE_SIM_SHOP=1 ./sim
+# Mission Launcher / Mission Replay (0.12.1-alpha feature branch).
+rm -rf run_mission && mkdir -p run_mission/mods/Kerosene && cp -r ../../data/* run_mission/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_mission/" KEROSENE_SIM_MISSION=1 ./sim

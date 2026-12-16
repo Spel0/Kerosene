@@ -139,7 +139,7 @@ void buildMenus() {
                   "to vehicles. By Kyuhl (pull request #106).")
             .link("Sandbox", sandboxM, "Tornado, Black Hole, Vehicle Gun, Super Punch, Ground Slam, Telekinesis, Car & Ped "
                   "Rain, Meteor Shower, Earthquake and more: 24 toys for the world around you. By Gamen0ut (pull request #174).")
-            .link("Mission", mission, "Force a mission fail.");
+            .link("Mission", mission, "Replay or launch story missions with the Mission Launcher, or force a mission fail.");
         if (addons::known() > 0)
             m.link("Addons", addonsM, "Pages added by other plugins that use Kerosene's addon API.");
         m.link("Settings", settingsM, "Appearance, language, hotkeys (keyboard and controller), "
@@ -177,6 +177,7 @@ void uiMain() {
     models::load();
     bookmarks::load();
     locations::load();
+    mission::load();
     buildMenus();
     remember::snapshotDefaults();  // every module has loaded its own settings: what the rows hold now is their default
 
@@ -251,6 +252,7 @@ void uiMain() {
             PERF("bodyguards::tick", bodyguards::tick(now));
             PERF("world::tick", world::tick(now));
             PERF("sandbox::tick", sandbox::tick(now));  // Sandbox (0.12.0, Gamen0ut's #174)
+            PERF("mission::tick", mission::tick(now));
             PERF("noclip::tick", noclip::tick(now, dt));
             PERF("animals::tick", animals::tick(now));
             PERF("freecam::tick", freecam::tick(now, dt));

@@ -466,6 +466,51 @@ namespace npc       { int buildMenu(); void tick(double now); void drawHud(); vo
 namespace weather   { void addItems(int menu); void apply(int i); bool applyName(const std::string& name); void logState(const char* tag); void snowLab(float v); void snowLevelLab(float v); void dumpTypes();
                       void backToNormal(); void reset(); void tick(double now); }
 namespace world     { int buildWorld(int timeM); int buildTime(); int buildMission(); void tick(double now); void reset(); void labArea(float r, uint32_t flags); }
+// Mission Launcher / Mission Replay (mission.cpp, ported from Menyoo DX12 v3.1.5's MIT source): browse the mission
+// catalog (Kerosene\missions.txt), filter/search, launch through the game's MissionReplayService, abort, pause-menu
+// stage controls, and live status. Game build 1.0.2.1 only; UI fiber.
+namespace mission {
+struct Entry {
+    std::string chapter, name, description, missionId;
+    uint32_t scriptHash = 0;
+    bool tutorial = false;      // [Free-Roam Tutorial] entry
+    bool nonReplayable = false; // [Non-Replayable Scene] entry
+};
+void load();                 // reads Kerosene\missions.txt (built-in fallback when missing)
+int buildMenu();             // the Mission Launcher page
+void tick(double now);       // UI fiber, every frame: poll status and advance pending launches
+bool supported(std::string* why = nullptr);
+bool busy();
+const char* stageName();
+int lastError();
+int launchedOk();
+int abortedCount();
+int failures();
+int medalsUnlocked();
+bool requestLaunch(int index);   // arming/confirmation is done in the menu
+bool requestShuffled();          // non-repeating Fisher-Yates draw from the current filter
+size_t shufflePoolSize();
+size_t shuffleRemaining();
+bool pauseAction(int action);    // 0 skip stage, 1 restart stage, 2 restart mission, 3 quit mission
+void abort();                    // cancel pending launch and/or quit the active mission replay
+void refreshStatus();
+std::string status();            // live status line
+std::string detail();            // active hash/flags and session counters
+std::string engineDetail();      // replay service diagnostics
+const std::vector<Entry>& catalog();
+std::vector<std::string> chapters();
+std::vector<int> filterIndices(const std::string& chapter, const std::string& search);
+std::vector<uint32_t> candidatesFor(const Entry& e);  // mission id / hint / _PARENT / script hash candidates
+#if !(defined(_WIN32) && defined(_MSC_VER))
+void simReset();
+void simConfigure(bool supported, bool active, uint32_t activeHash, uint32_t replayFlags, int invokeError, uint32_t resolvedHash);
+void simSetStatus(bool active, uint32_t activeHash, uint32_t replayFlags);
+void simSetInvoke(int invokeError, uint32_t resolvedHash, int smState, bool mrsFound, bool guidResolved);
+void simSetFilter(int chapterIdx, const std::string& search);
+int simPauseActionCount();
+int simPauseActionAt(int i);
+#endif
+}
 namespace freecam {
 int buildMenu();
 void tick(double now, float dt);

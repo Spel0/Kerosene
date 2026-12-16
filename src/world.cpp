@@ -395,6 +395,7 @@ int buildTime() {
 
 int buildMission() {
     int id = ui::create("Mission", "mission");
+    const int launcher = mission::buildMenu();
     ui::get(id)
         .action("Force Mission Fail (Wasted)",
                 "GTA VI has no mission-abort native, so this fails the active mission the way the game does: you get "
@@ -412,10 +413,17 @@ int buildMission() {
                     player::applyOffs(before);
                     ENTITY::SET_ENTITY_HEALTH(game::me(), 0, Entity{}, FALSE, FALSE);
                 }).exp()
+        .link("Mission Launcher", launcher,
+              "Browse the story mission catalog (Kerosene\\missions.txt), filter by chapter or search, launch/replay any "
+              "mission through the game's MissionReplayService, skip/restart stages, abort to free roam, and see live status. "
+              "Out-of-order missions can break story progress: back up your saves first.")
+        .exp()
         .action("Abort Mission Directly",
-                "Not possible yet: no mission, checkpoint or script-flow native has been identified in GTA VI 1.0.2.1. "
-                "Force Mission Fail is the working route.", {}).na()
-        .action("Skip to Next Checkpoint", "Not possible yet: no checkpoint native in this build.", {}).na();
+                "Quits the active mission or Replay Sandbox through the game's Pause-menu Quit Mission event (same as "
+                "Mission Launcher > Abort).", [] { mission::abort(); }).exp()
+        .action("Skip to Next Checkpoint",
+                "Sends the game's Pause-menu Skip Stage event (same as Mission Launcher > Skip Current Mission Stage).",
+                [] { mission::pauseAction(0); }).exp();
     return id;
 }
 

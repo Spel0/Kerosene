@@ -1,5 +1,6 @@
 # ---- Build output, dependencies, caches -------------------------------------------------------
 build/
+build-linux/
 dist/
 node_modules/
 .astro/
@@ -20,6 +21,7 @@ tests/sim/run_update/
 tests/sim/run_delete/
 tests/sim/run_keybinds/
 tests/sim/run_shop/
+tests/sim/run_mission/
 tests/sim/sim
 *.obj
 *.pdb

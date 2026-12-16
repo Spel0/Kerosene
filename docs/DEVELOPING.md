@@ -22,6 +22,7 @@ How Kerosene is built and where its data comes from. For install and use, see th
 | `banner.png` | header logo; `titles\<menu>.png` (1024x128, transparent) adds per-menu title art. `pricedown\` holds the heading letters |
 | `outfits.ini` | saved Wardrobe outfits: `jason_N` / `lucia_N` = worn item ids (hex) and `live:ID` for live-look pieces; `slot.N` = `<model name>|<outfit>`, ten outfits of any model: `look:N` (its character look), `LO:HI` piece keys, `-ID` look pieces not worn, `?ID` pieces that can't be saved (0.10.0; `model.<model name>_N` entries from earlier 0.10.0 builds move into free slots); 0.11.0: after either kind, `=item:category[:key lo:key hi:gender]` for every piece worn when it was saved (put back 1:1), `wear:<model>:<look>` on a story outfit saved in Wear Their Look; `count.slots` / `count.jason` / `count.lucia`: how many slots each list has (15 at first, Add More Slots adds 5) |
 | `bodyshape.ini` | Body Shape (0.10.0): `jason.` / `lucia.` + `body.<control>`, `size`, `face.<slider>`, `fit.<slider>`, `bounce.<slider>` (percent, or cm for fit), `stand=0` when Stand Straight When Taller is off, and each character's own values (`base.<control id>`, `own_size`), read once; only what differs from the start is written |
+| `missions.txt` | Mission Launcher catalog (0.12.1-alpha feature branch): `chapter|name|0xscript_hash|mission_id|description`, generated from Menyoo DX12 v3.1.5's names.json by `tools/gen_missions.py`; missing files fall back to `src/missions_default.inc` |
 | `locations.txt` | the 1,414 named places of Locations (region, district, category, flags); add your own lines |
 | `locations_fixes.txt` | exact spots saved with Locations > Fix Last Location (they also calibrate the rest) |
 | `themes\*.ini` | custom themes (colours, sizes, PNG images, frame, effects); see `themes\README.txt` |
@@ -45,7 +46,7 @@ Then *Settings > Advanced > Reload Data Files* (or restart).
 
 ## How it's organised
 
-`src/version.h` (version), `core.h` (the hook-free core: `util` / `jobs` / `models` / `ui`), `engine.h` (what
+`src/version.h` (version), `core.h` (the hook-free core: `util` / `jobs` / `models` / `ui`), `mission.cpp` (Mission Launcher and Mission Replay, ported from Menyoo DX12 v3.1.5), `engine.h` (what
 features need from the game, in Kerosene's own types), `engine_vicehook.cpp` (the only place engine calls become
 ViceHook natives), `builds/` (numbers that belong to one game build, picked at runtime), `kerosene.h` (core + the
 hook, for files not yet moved), one file per feature area, `i18n.cpp` (translations: `i18n::tr` for menu text, `i18n::name` for data names;

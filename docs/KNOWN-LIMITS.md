@@ -193,7 +193,11 @@ marked **N/A**, and say what to use instead.
   you trust. Addon spawning (API 1.2, 0.12.1, Kyuhl's #102) works from an addon's own jobs only, up to 64 spawns alive per
   addon; what an addon spawned stays when it stops (Clear Area removes it). Checked in the simulator, not yet in game.
 - Playing a single animation clip (1,424 scenario animations work).
-- Aborting a mission or skipping a checkpoint directly (Force Mission Fail runs the game's own fail screen).
+- Aborting a mission or skipping a checkpoint directly: Force Mission Fail runs the game's own fail screen; Mission
+  Launcher > Abort / Skip Stage / Restart Stage / Restart Mission use the game's Pause-channel UI events and direct
+  in-VM MissionReplayService replay (0.12.1-alpha feature branch, build 1.0.2.1 only; not yet checked in game). The
+  direct replay path needs the story script thread and GC scope; there is no legacy Pause > Progress UIApp fallback.
+  Out-of-order replays can break story progress: back up saves first.
 - Hiding the game's own HUD (Clean Recording Mode hides everything Kerosene draws).
 - Wardrobe: since 0.9.2 pieces come off and go on in place (build 1.0.2.1; other builds still respawn the character,
   which can move you to the story character's safe house). A hairstyle, hair colour, tattoo, makeup or nails can't be

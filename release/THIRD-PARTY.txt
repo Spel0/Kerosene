@@ -144,6 +144,16 @@ Blip natives and names (MIT) - openrage, https://github.com/ragetools/openrage
 MinHook (BSD 2-Clause) - https://github.com/TsudaKageyu/minhook
   Linked into ViceHook.dll. Copyright (C) 2009-2017 Tsuda Kageyu.
 
+
+Mission Replay / Mission Launcher (MIT) - menyoo-dx12 v3.1.5 by joeplenty
+  Mission > Mission Launcher and the direct in-VM MissionReplayService::StartReplayAsync invocation (src/mission.cpp,
+  data/missions.txt, src/missions_default.inc) are ported from Menyoo DX12 v3.1.5's MIT-licensed source (src/hook.rs,
+  src/menu.rs, src/trainer.rs, src/names.rs and config/rvas.example.json for the Schema v30 replay layout and RVAs).
+  Copyright (c) 2026 joeplenty - https://github.com/joeplenty/menyoo-dx12 (tag v3.1.5). The full MIT permission notice
+  is preserved at the top of src/mission.cpp and in the data/missions.txt header. The mission catalog was generated
+  by tools/gen_missions.py from the missions array of the local Menyoo names.json. The closed-source Menyoo DX12 4.x
+  binaries were not used.
+
 GTA VI, Grand Theft Auto and Vice City are trademarks of Take-Two Interactive. Kerosene is not
 affiliated with or endorsed by Rockstar Games or Take-Two. No game code, data or assets are included.
 

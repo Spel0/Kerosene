@@ -256,8 +256,9 @@ writes `build\Kerosene.asi`. `release.bat` also makes the two zips and their SHA
 (or `build_lab.cmd`) builds in the developer lab (`lab.run` commands); release builds never have it. Every build carries
 its version info (Properties > Details), made from `src/version.h`. On Linux (or macOS), `make` builds the same
 `Kerosene.asi` into `build-linux/` with clang-cl and Microsoft's runtime and SDK from
-[xwin](https://github.com/Jake-Shadle/xwin) (`make LAB=1` for the lab; from saucecode's #118). Details, the code layout
-and the research notes: [docs/DEVELOPING.md](docs/DEVELOPING.md).
+[xwin](https://github.com/Jake-Shadle/xwin) (`make LAB=1` for the lab; from saucecode's #118). `./build-linux.sh` builds
+`build-linux/Kerosene.asi` with the same toolchain and a small CRT compatibility shim for PengVIn's import census (see
+the script header). Details, the code layout and the research notes: [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Credits
 
@@ -328,6 +329,7 @@ and the research notes: [docs/DEVELOPING.md](docs/DEVELOPING.md).
   and the ped categories);
   worldsmith by worldsmithh (also the idea of switching
   each layer of the body off and on and its list of the pubic hair items, behind Wardrobe > Body Layers, via #66);
+  menyoo-dx12 (MIT, the part lists' method via #128, and the Mission Launcher / mission replay port from v3.1.5);
   [first-person-native](https://github.com/ChuangHoward902/first-person-native) (MIT); [openrage](https://github.com/ragetools/openrage)
   (MIT); [oakboat/gta6master](https://github.com/oakboat/gta6master) (MIT); and the emulators' own sources (LarpCity,
   larp-amd, MiniXS, Vodka, larp-dilih, foxhound, kilo-nvidia, darner, Ocean Drive).

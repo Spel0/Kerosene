@@ -3029,6 +3029,228 @@ static int padKeysRun(int phase) {
     return g_fail ? 1 : 0;
 }
 
+// ------------------------------------------------------------------ 0.11.1 mission replay / Mission Launcher (KEROSENE_SIM_MISSION=1)
+namespace mission {
+struct Entry {
+    std::string chapter, name, description, missionId;
+    uint32_t scriptHash = 0;
+    bool tutorial = false;
+    bool nonReplayable = false;
+};
+void load();
+void tick(double now);
+bool busy();
+const char* stageName();
+int lastError();
+int launchedOk();
+int abortedCount();
+int failures();
+int medalsUnlocked();
+bool requestLaunch(int index);
+bool requestShuffled();
+size_t shufflePoolSize();
+size_t shuffleRemaining();
+bool pauseAction(int action);
+void abort();
+void refreshStatus();
+std::string status();
+std::string detail();
+std::string engineDetail();
+const std::vector<Entry>& catalog();
+std::vector<std::string> chapters();
+std::vector<int> filterIndices(const std::string& chapter, const std::string& search);
+std::vector<uint32_t> candidatesFor(const Entry& e);
+void simReset();
+void simConfigure(bool supported, bool active, uint32_t activeHash, uint32_t replayFlags, int invokeError, uint32_t resolvedHash);
+void simSetStatus(bool active, uint32_t activeHash, uint32_t replayFlags);
+void simSetInvoke(int invokeError, uint32_t resolvedHash, int smState, bool mrsFound, bool guidResolved);
+void simSetFilter(int chapterIdx, const std::string& search);
+int simPauseActionCount();
+int simPauseActionAt(int i);
+}
+
+static int missionRun() {
+    Ent pl; pl.model = PLAYER_KEY; pl.x = 100; pl.y = 200; pl.z = 30; pl.h = 0.f; W[PLAYER] = pl;
+    g_pedOk.insert(PLAYER_KEY);
+    DllMain((HMODULE)0x5000, DLL_PROCESS_ATTACH, nullptr);
+    frames(60);
+    printf("== Mission Launcher catalog, search and state machine\n");
+    mission::simReset();
+    mission::load();
+    {
+        const auto& cat = mission::catalog();
+        const auto chs = mission::chapters();
+        CHECK(cat.size() == 145, "missions.txt loaded 145 missions (%zu)", cat.size());
+        CHECK(chs.size() == 7 && chs[0] == "All" && chs[1] == "Chapter 1" && chs[6] == "Other / Story", "chapters: All + 5 chapters + Other / Story (%zu)", chs.size());
+        const mission::Entry* prolo = nullptr;
+        const mission::Entry* parent = nullptr;
+        for (const auto& e : cat) {
+            if (e.missionId == "INT_PROLO") prolo = &e;
+            if (e.missionId == "CTI_PIL_RD_BC_PARENT") parent = &e;
+        }
+        CHECK(prolo && prolo->name == "Prologue" && prolo->scriptHash == 0xB5DDD565u && prolo->chapter == "Chapter 1",
+              "Prologue: Chapter 1, script 0xB5DDD565 (%s)", prolo ? prolo->name.c_str() : "missing");
+        if (prolo) {
+            const auto c = mission::candidatesFor(*prolo);
+            CHECK(!c.empty() && c[0] == joaat("INT_PROLO") && std::find(c.begin(), c.end(), 0xB5DDD565u) != c.end(),
+                  "Prologue candidates start with the mission-id hash and include the script hash (%zu)", c.size());
+        }
+        if (parent) {
+            const auto c = mission::candidatesFor(*parent);
+            CHECK(std::find(c.begin(), c.end(), joaat("CTI_PIL_RD_BC_PARENT")) != c.end() &&
+                  std::find(c.begin(), c.end(), joaat("CTI_PIL_RD_BC")) != c.end(),
+                  "_PARENT mission resolves both parent and stripped-id candidates");
+        }
+        const auto ch1 = mission::filterIndices("Chapter 1", "");
+        CHECK(ch1.size() == 32, "Chapter 1 filter has 32 missions (%zu)", ch1.size());
+        const auto ch2 = mission::filterIndices("Chapter 2", "");
+        CHECK(ch2.size() == 24, "Chapter 2 filter has 24 missions (%zu)", ch2.size());
+        bool allCh2 = true; for (int i : ch2) allCh2 = allCh2 && cat[size_t(i)].chapter == "Chapter 2";
+        CHECK(allCh2, "every Chapter 2 row is in Chapter 2");
+        const auto searchName = mission::filterIndices("All", "prologue");
+        const auto searchDesc = mission::filterIndices("All", "prison counselor");
+        const auto searchId = mission::filterIndices("All", "int_prolo");
+        const auto searchHex = mission::filterIndices("All", "0xb5ddd565");
+        const auto searchNone = mission::filterIndices("Chapter 2", "prologue");
+        CHECK(searchName.size() == 2 && searchId.size() == 1 && searchHex.size() == 1 && searchDesc.size() == 1 && searchNone.empty(),
+              "search by name/description/id/0x hash (%zu/%zu/%zu/%zu) and chapter+search mismatch (%zu)",
+              searchName.size(), searchDesc.size(), searchId.size(), searchHex.size(), searchNone.size());
+        CHECK(prolo && prolo->tutorial == false && !prolo->description.empty(), "entry metadata parsed");
+        bool hasTutorial = false; for (const auto& e : cat) hasTutorial = hasTutorial || e.tutorial;
+        CHECK(hasTutorial, "Free-Roam Tutorial flags detected from descriptions");
+    }
+    // Missing missions.txt falls back to the compiled copy.
+    {
+        const std::string path = g_root + "mods/Kerosene/missions.txt";
+        const std::string bak = path + ".bak";
+        rename(path.c_str(), bak.c_str());
+        mission::load();
+        CHECK(mission::catalog().size() == 145, "missing missions.txt uses the built-in fallback (%zu)", mission::catalog().size());
+        rename(bak.c_str(), path.c_str());
+        mission::load();
+        CHECK(mission::catalog().size() == 145, "missions.txt reloaded (%zu)", mission::catalog().size());
+    }
+    // Full async state machine with the simulator's replay service.
+    {
+        mission::simReset();
+        mission::load();
+        mission::simConfigure(true, false, 0, 0, 0, 0);
+        mission::tick(g_simTime);  // baseline in free roam
+        int prolo = -1;
+        for (size_t i = 0; i < mission::catalog().size(); ++i)
+            if (mission::catalog()[i].missionId == "INT_PROLO") prolo = int(i);
+        CHECK(prolo >= 0 && mission::requestLaunch(prolo), "requestLaunch accepted Prologue");
+        CHECK(mission::busy() && std::string(mission::stageName()) == "Preparing", "state: Preparing (%s)", mission::stageName());
+        mission::tick(g_simTime + 0.016);
+        CHECK(mission::busy() && std::string(mission::stageName()) == "Invoking", "state: Invoking (%s)", mission::stageName());
+        mission::tick(g_simTime + 0.032);
+        CHECK(mission::busy() && std::string(mission::stageName()) == "Waiting", "state: Waiting for Replay Sandbox (%s)", mission::stageName());
+        CHECK(mission::detail().find("0") != std::string::npos, "telemetry reports the session (%s)", mission::detail().c_str());
+        const uint32_t proloHash = joaat("INT_PROLO");
+        mission::simSetStatus(true, proloHash, 1);
+        mission::tick(g_simTime + 0.048);
+        CHECK(!mission::busy() && mission::launchedOk() == 1 && mission::lastError() == 0, "replay live: launchedOk=1, idle");
+        CHECK(mission::status().find("Replay LIVE") != std::string::npos, "status shows Replay LIVE (%s)", mission::status().c_str());
+        mission::abort();
+        CHECK(mission::abortedCount() == 1 && mission::simPauseActionCount() == 1 && mission::simPauseActionAt(0) == 3,
+              "abort sent Quit Mission (pause action 3) and counted it");
+        mission::refreshStatus();
+        CHECK(mission::status() == "Idle", "status back to Idle (%s)", mission::status().c_str());
+    }
+    // Active mission before launch: PreClean asks the game to quit it first, then launches.
+    {
+        mission::simReset();
+        mission::simConfigure(true, false, 0, 0, 0, 0);
+        mission::tick(g_simTime);
+        mission::simSetStatus(true, 0x12345678u, 0);
+        int prolo = 0;
+        CHECK(mission::requestLaunch(prolo), "requestLaunch while a story mission is active");
+        mission::tick(g_simTime + 0.016);
+        CHECK(mission::simPauseActionCount() == 1 && mission::simPauseActionAt(0) == 3 && mission::busy() &&
+              std::string(mission::stageName()) == "Preparing",
+              "pre-clean sent Quit Mission and waits for the active mission to clear");
+        mission::tick(g_simTime + 0.032);
+        CHECK(std::string(mission::stageName()) == "Invoking", "after the quit settles the launch proceeds (%s)", mission::stageName());
+        mission::tick(g_simTime + 0.048);
+        CHECK(std::string(mission::stageName()) == "Waiting", "and invokes the replay service");
+        mission::abort();
+        CHECK(!mission::busy(), "abort cancels the pending launch");
+    }
+    // Errors and timeout.
+    {
+        mission::simReset();
+        mission::simConfigure(true, false, 0, 0, 9, 0);
+        mission::tick(g_simTime);
+        CHECK(mission::requestLaunch(0), "requestLaunch for error test");
+        mission::tick(g_simTime + 0.016);
+        mission::tick(g_simTime + 0.032);
+        CHECK(!mission::busy() && mission::lastError() == 9 && mission::failures() == 1, "GUID resolve error 9 reported (%d)", mission::lastError());
+        CHECK(mission::status().find("Error:") != std::string::npos, "status shows the error (%s)", mission::status().c_str());
+        mission::simReset();
+        mission::simConfigure(true, false, 0, 0, 0, 0xCAFEBABEu);
+        mission::tick(g_simTime);
+        CHECK(mission::requestLaunch(0), "requestLaunch for timeout test");
+        mission::tick(g_simTime + 0.016);
+        mission::tick(g_simTime + 0.032);
+        mission::tick(g_simTime + 0.048);
+        CHECK(std::string(mission::stageName()) == "Waiting", "waiting for replay state");
+        for (int i = 0; i < 721 && mission::busy(); ++i) mission::tick(g_simTime + 0.1 + i * 0.016);
+        CHECK(!mission::busy() && mission::lastError() == 11 && mission::failures() == 1, "timeout after 720 ticks reports error 11 (%d)", mission::lastError());
+    }
+    // Shuffle bag draws from the filter and does not repeat until exhausted.
+    {
+        mission::simReset();
+        mission::load();
+        mission::simConfigure(true, false, 0, 0, 0, 0);
+        mission::tick(g_simTime);
+        mission::simSetFilter(1, "");  // Chapter 1
+        CHECK(mission::shufflePoolSize() == 32 && mission::shuffleRemaining() == 32, "shuffle pool follows the Chapter 1 filter");
+        for (int i = 0; i < 32; ++i) {
+            CHECK(mission::requestShuffled() && mission::busy(), "shuffle draw %d started a launch", i + 1);
+            CHECK(mission::shuffleRemaining() == size_t(31 - i), "shuffle bag remaining %zu", mission::shuffleRemaining());
+            mission::abort();
+            CHECK(!mission::busy(), "pending shuffled launch cancelled");
+        }
+        CHECK(mission::shuffleRemaining() == 0, "32 draws exhaust the Chapter 1 shuffle bag");
+        CHECK(mission::requestShuffled() && mission::shuffleRemaining() == 31, "the 33rd draw reshuffles the bag (31 remain)");
+        mission::abort();
+    }
+    // Confirmation + menu flow in the real menu.
+    {
+        mission::simReset();
+        mission::load();
+        mission::simConfigure(true, false, 0, 0, 0, 0);
+        mission::tick(g_simTime);
+        tap(VK_F7); frames(10);
+        CHECK(open("Mission"), "opened Mission");
+        CHECK(selectRow("Mission Launcher", 40), "found Mission Launcher link");
+        tap(VK_RETURN); frames(3);
+        CHECK(selectRow("Mission Status", 40), "Mission Launcher has a live Status row");
+        CHECK(selectRow("Launch Next Shuffled Mission", 60), "Mission Launcher has shuffled launch");
+        CHECK(selectRow("Chapter Filter", 60), "Mission Launcher has Chapter Filter");
+        CHECK(selectRow("Search Missions...", 60), "Mission Launcher has mission search");
+        CHECK(selectRow("[Chapter 1] Prologue", 80), "catalog row [Chapter 1] Prologue is listed");
+        size_t n0 = g_notes.size();
+        tap(VK_RETURN); frames(2);
+        CHECK(!mission::busy() && notedSince("back up your saves first", n0), "first press only arms and warns about story progress/saves");
+        tap(VK_RETURN); frames(2);
+        CHECK(mission::busy() || mission::launchedOk() == 1, "second press launches the mission");
+        const uint32_t proloHash = joaat("INT_PROLO");
+        mission::simSetStatus(true, proloHash, 1);
+        frames(4);
+        CHECK(mission::launchedOk() >= 1 && notedSince("Mission replay started", 0), "replay started and notified");
+        CHECK(selectRow("Abort / Quit Active Mission", 400), "found abort row");
+        tap(VK_RETURN); frames(3);
+        CHECK(mission::abortedCount() >= 1 && mission::simPauseActionCount() >= 1 && mission::simPauseActionAt(mission::simPauseActionCount() - 1) == 3,
+              "abort row sent Quit Mission");
+    }
+    printf("== native argument counts vs NativeDB\n");
+    CHECK(g_argMismatch.empty(), "every native call pushed the cell count the NativeDB lists");
+    for (auto& [nm, pe] : g_argMismatch) printf("    %s: pushed %d, expected %d\n", nm.c_str(), pe.first, pe.second);
+    printf("\n%d passed, %d failed\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}
+
 // ------------------------------------------------------------------ the whole menu tree, for a review (KEROSENE_SIM_DUMP)
 void menuDump();  // dump_test.cpp
 void menuExportJson(const char* path);
@@ -3159,6 +3381,7 @@ int main() {
     if (getenv("KEROSENE_SIM_DRIVE")) return driveRun();
     if (getenv("KEROSENE_SIM_DELETE")) return deleteRun();
     if (getenv("KEROSENE_SIM_SHOP")) return shopRun();
+    if (getenv("KEROSENE_SIM_MISSION")) return missionRun();
     if (const char* nn = getenv("KEROSENE_SIM_NEW")) return newRun(atoi(nn));
     // fake game content
     FILE* vf = fopen("/tmp/veh_names.txt", "r"); char buf[256];
