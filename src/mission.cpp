@@ -234,8 +234,16 @@ constexpr uint32_t kMissionGateCh3 = 0x44457A80u;
 constexpr uint32_t kMissionGateCh4 = 0x2625203Au;
 constexpr uint32_t kMissionGateCh5 = 0x5F04E6E1u;
 
-// ---- engine bridge: real game memory on MSVC Windows, simulator hooks elsewhere --------------------------------
-#if defined(_WIN32) && defined(_MSC_VER)
+// ---- engine bridge: real game memory on MSVC Windows and PengVIn's native Linux port, simulator hooks elsewhere
+#if defined(PENGVIN_NATIVE)
+#define KEROSENE_MISSION_TRY PV_TRY
+#define KEROSENE_MISSION_EXCEPT(...) PV_EXCEPT(__VA_ARGS__)
+#elif defined(_WIN32) && defined(_MSC_VER)
+#define KEROSENE_MISSION_TRY __try
+#define KEROSENE_MISSION_EXCEPT(...) __except(__VA_ARGS__)
+#endif
+
+#if (defined(_WIN32) && defined(_MSC_VER)) || defined(PENGVIN_NATIVE)
 
 // Game build 1.0.2.1 (PE timestamp 1794606036, image size 0x0B06D000), from Menyoo DX12 v4.2.3's rvas.json and
 // v3.1.5's Schema v30 replay layout. Every call is gated on the build stamp + image size and guarded reads/calls.
@@ -331,8 +339,12 @@ bool readable(uint64_t p, size_t n) {
 }
 bool peek(uint64_t p, void* out, size_t n) {
     if (!readable(p, n)) return false;
-    memcpy(out, reinterpret_cast<const void*>(p), n);
-    return true;
+    KEROSENE_MISSION_TRY {
+        memcpy(out, reinterpret_cast<const void*>(p), n);
+        return true;
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
 }
 bool r8(uint64_t p, uint8_t* v) { return peek(p, v, 1); }
 bool r16(uint64_t p, uint16_t* v) { return peek(p, v, 2); }
@@ -379,47 +391,47 @@ bool engSupported(std::string* why) {
 }
 
 bool guardedActiveHash(uint32_t* out) {
-    __try {
+    KEROSENE_MISSION_TRY {
         using Fn = uint32_t(__fastcall*)();
         *out = reinterpret_cast<Fn>(g_base + kFnGetActiveMissionHash)();
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
 bool guardedReplayFlags(uint32_t* out) {
-    __try {
+    KEROSENE_MISSION_TRY {
         using Fn = uint32_t(__fastcall*)();
         *out = reinterpret_cast<Fn>(g_base + kFnGetMissionReplayFlags)();
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
 bool guardedDispatch(uint64_t mgr, uint32_t channel, const UiScriptEventPayload* payload, uint8_t* ret) {
-    __try {
+    KEROSENE_MISSION_TRY {
         using Fn = uint8_t(__fastcall*)(const void*, uint32_t, const UiScriptEventPayload*);
         *ret = reinterpret_cast<Fn>(g_base + kFnDispatchUiScriptEvent)(reinterpret_cast<const void*>(mgr), channel, payload);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
 bool guardedStatUnlocked(const CStatId* id, uint8_t* ret) {
-    __try {
+    KEROSENE_MISSION_TRY {
         using Fn = uint8_t(__fastcall*)(const CStatId*);
         *ret = reinterpret_cast<Fn>(g_base + kFnStatIdIsUnlocked)(id);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
 bool guardedStatSetInt(const CStatId* id, int32_t value, uint64_t flags, uint8_t* ret) {
-    __try {
+    KEROSENE_MISSION_TRY {
         using Fn = uint8_t(__fastcall*)(const CStatId*, int32_t, uint64_t);
         *ret = reinterpret_cast<Fn>(g_base + kFnStatIdSetInt)(id, value, flags);
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
@@ -481,6 +493,7 @@ int engPauseAction(int action) {
 }
 
 bool findMainStoryThread(uint64_t* out) {
+    KEROSENE_MISSION_TRY {
     uint64_t arr = 0;
     if (!r64(g_base + kGScrThreads, &arr) || arr <= 0x10000) return false;
     uint16_t count = 0;
@@ -498,9 +511,13 @@ bool findMainStoryThread(uint64_t* out) {
         return true;
     }
     return false;
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
 }
 
 bool resolveStoryImportProgs(uint64_t storyThread, uint64_t* imp01, uint64_t* imp03) {
+    KEROSENE_MISSION_TRY {
     uint64_t prog = 0;
     if (!r64(storyThread + kScrThreadProgramPtr, &prog) || prog <= 0x10000) return false;
     uint32_t impCnt = 0;
@@ -523,9 +540,13 @@ bool resolveStoryImportProgs(uint64_t storyThread, uint64_t* imp01, uint64_t* im
         return true;
     }
     return false;
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
 }
 
 bool resolveCanonicalScrType(uint64_t imp01, uint64_t* out) {
+    KEROSENE_MISSION_TRY {
     uint64_t types = 0;
     if (!r64(imp01 + kScrProgTypesPtr, &types) || types <= 0x10000) return false;
     const uint64_t raw = types + uint64_t(kScrTypeIdMissionReplay) * 0x88;
@@ -558,15 +579,23 @@ bool resolveCanonicalScrType(uint64_t imp01, uint64_t* out) {
     }
     *out = raw;
     return true;
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
 }
 
 uint64_t guardedHandleResolve(uint32_t handle) {
-    using Fn = uint64_t(__fastcall*)(uint32_t);
-    return reinterpret_cast<Fn>(g_base + kFnScrGcHandleResolve)(handle);
+    KEROSENE_MISSION_TRY {
+        using Fn = uint64_t(__fastcall*)(uint32_t);
+        return reinterpret_cast<Fn>(g_base + kFnScrGcHandleResolve)(handle);
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
 }
 
 // Walks the main story thread's tick delegate -> ServiceContainer array for the live MissionReplayService.
 int walkLiveMissionReplayService(uint64_t storyThread, uint64_t expectedType, uint64_t* out) {
+    KEROSENE_MISSION_TRY {
     uint32_t tickHandle = 0;
     if (!r32(storyThread + kScrThreadTickCbHandle, &tickHandle) || tickHandle == 0) return 6;
     const uint64_t tickCb = guardedHandleResolve(tickHandle);
@@ -595,6 +624,56 @@ int walkLiveMissionReplayService(uint64_t storyThread, uint64_t expectedType, ui
         return 0;
     }
     return 7;
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        return 12;
+    }
+}
+
+// Guarded calls into the title. No C++ objects live inside these functions (PV_TRY rules).
+bool guardedEnterGc(uint32_t* guard) {
+    KEROSENE_MISSION_TRY {
+        using Fn = void(__fastcall*)(uint32_t*, uint32_t);
+        reinterpret_cast<Fn>(g_base + kFnScrGcScopeEnter)(guard, 2);
+        return true;
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool guardedExitGc(uint32_t* guard) {
+    KEROSENE_MISSION_TRY {
+        using Fn = void(__fastcall*)(uint32_t*);
+        reinterpret_cast<Fn>(g_base + kFnScrGcScopeExit)(guard);
+        return true;
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool guardedSwitchVm(uint64_t storyThread, uint8_t* ctx) {
+    KEROSENE_MISSION_TRY {
+        using Fn = void(__fastcall*)(uint64_t, void*, uint8_t*, uint8_t, uint8_t);
+        reinterpret_cast<Fn>(g_base + kFnScrVmSwitchThread)(storyThread, nullptr, ctx, 1, 0);
+        return true;
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool guardedRestoreVm(uint8_t* ctx) {
+    KEROSENE_MISSION_TRY {
+        using Fn = void(__fastcall*)(uint8_t*);
+        reinterpret_cast<Fn>(g_base + kFnScrVmRestoreThread)(ctx);
+        return true;
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool guardedInvoke(void* vm, const ScrFnDesc16* fn, uint32_t argc, const uint64_t* argv, uint64_t* ret, uint32_t retCap) {
+    KEROSENE_MISSION_TRY {
+        using Fn = void(__fastcall*)(void*, const ScrFnDesc16*, uint32_t, const uint64_t*, uint64_t*, uint32_t);
+        reinterpret_cast<Fn>(g_base + kFnScrVmInvokeMethod)(vm, fn, argc, argv, ret, retCap);
+        return true;
+    } KEROSENE_MISSION_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
 }
 
 int invokeDirectMissionReplay(const uint32_t* candidates, int count, InvokeOut* out) {
@@ -610,35 +689,25 @@ int invokeDirectMissionReplay(const uint32_t* candidates, int count, InvokeOut* 
     uint64_t expectedType = 0;
     if (!resolveCanonicalScrType(imp01, &expectedType)) return 4;
 
-    using EnterGcFn = void(__fastcall*)(uint32_t*, uint32_t);
-    using ExitGcFn = void(__fastcall*)(uint32_t*);
-    using SwitchVmFn = void(__fastcall*)(uint64_t, void*, uint8_t*, uint8_t, uint8_t);
-    using RestoreVmFn = void(__fastcall*)(uint8_t*);
-    using InvokeFn = void(__fastcall*)(void*, const ScrFnDesc16*, uint32_t, const uint64_t*, uint64_t*, uint32_t);
-    const auto enterGc = reinterpret_cast<EnterGcFn>(g_base + kFnScrGcScopeEnter);
-    const auto exitGc = reinterpret_cast<ExitGcFn>(g_base + kFnScrGcScopeExit);
-    const auto switchVm = reinterpret_cast<SwitchVmFn>(g_base + kFnScrVmSwitchThread);
-    const auto restoreVm = reinterpret_cast<RestoreVmFn>(g_base + kFnScrVmRestoreThread);
-    const auto invoke = reinterpret_cast<InvokeFn>(g_base + kFnScrVmInvokeMethod);
-
     alignas(16) uint32_t gcGuard[2] = {0, 0};
     alignas(16) uint8_t vmCtx[0x68] = {};
-    volatile bool entered = false;
-    volatile bool switched = false;
-    volatile int resultErr = 0;
-    volatile uint32_t resolvedV = 0;
-    volatile int smStateV = -99;
-    volatile bool mrsFoundV = false;
-    volatile bool guidResolvedV = false;
+    bool entered = false;
+    bool switched = false;
+    int resultErr = 0;
+    uint32_t resolvedV = 0;
+    int smStateV = -99;
+    bool mrsFoundV = false;
+    bool guidResolvedV = false;
 
-    __try {
-        __try {
-            enterGc(gcGuard, 2);
-            entered = true;
-            vmCtx[0x60] = 1;
-            switchVm(storyThread, nullptr, vmCtx, 1, 0);
+    if (!guardedEnterGc(gcGuard)) {
+        resultErr = 12;
+    } else {
+        entered = true;
+        vmCtx[0x60] = 1;
+        if (!guardedSwitchVm(storyThread, vmCtx)) {
+            resultErr = 12;
+        } else {
             switched = true;
-
             uint64_t vmPtr = 0;
             memcpy(&vmPtr, &vmCtx[0x18], 8);
             if (vmPtr <= 0x10000) {
@@ -660,7 +729,10 @@ int invokeDirectMissionReplay(const uint32_t* candidates, int count, InvokeOut* 
                         memset(guid16, 0, sizeof guid16);
                         uint64_t argv1[3] = {0, uint64_t(cand), reinterpret_cast<uint64_t>(guid16)};
                         uint64_t ret1 = 0;
-                        invoke(vm, &fnResolve, 3, argv1, &ret1, 1);
+                        if (!guardedInvoke(vm, &fnResolve, 3, argv1, &ret1, 1)) {
+                            resultErr = 12;
+                            break;
+                        }
                         bool allZero = true;
                         for (uint8_t b : guid16)
                             if (b) allZero = false;
@@ -669,7 +741,9 @@ int invokeDirectMissionReplay(const uint32_t* candidates, int count, InvokeOut* 
                             break;
                         }
                     }
-                    if (!resolved) {
+                    if (resultErr == 12) {
+                        // A game call faulted; the finally-equivalent below restores the VM and GC scope.
+                    } else if (!resolved) {
                         resultErr = 9;
                     } else {
                         guidResolvedV = true;
@@ -680,20 +754,20 @@ int invokeDirectMissionReplay(const uint32_t* candidates, int count, InvokeOut* 
                         memcpy(sm.mission_guid, guid16, 16);
                         const ScrFnDesc16 fnStart{kScrPcStartReplayMovenext, 0, imp01};
                         uint64_t argv2[1] = {reinterpret_cast<uint64_t>(&sm)};
-                        invoke(vm, &fnStart, 1, argv2, nullptr, 0);
-                        smStateV = sm.state;
-                        if (sm.state == 0 || sm.state == 1 || sm.state == -2) resultErr = 0;
-                        else resultErr = 10;
+                        if (!guardedInvoke(vm, &fnStart, 1, argv2, nullptr, 0)) {
+                            resultErr = 12;
+                        } else {
+                            smStateV = sm.state;
+                            if (sm.state == 0 || sm.state == 1 || sm.state == -2) resultErr = 0;
+                            else resultErr = 10;
+                        }
                     }
                 }
             }
-        } __finally {
-            if (switched && vmCtx[0x60] == 1) restoreVm(vmCtx);
-            if (entered) exitGc(gcGuard);
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        resultErr = 12;
     }
+    if (switched && vmCtx[0x60] == 1) guardedRestoreVm(vmCtx);
+    if (entered) guardedExitGc(gcGuard);
 
     out->error = resultErr;
     out->resolvedHash = resolvedV;
@@ -1298,7 +1372,7 @@ int buildMenu() {
     return id;
 }
 
-#if !(defined(_WIN32) && defined(_MSC_VER))
+#if !((defined(_WIN32) && defined(_MSC_VER)) || defined(PENGVIN_NATIVE))
 // Simulator hooks: exercise the launch state machine without game memory.
 void simReset() {
     g_simSupported = false;

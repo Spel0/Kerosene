@@ -501,7 +501,7 @@ const std::vector<Entry>& catalog();
 std::vector<std::string> chapters();
 std::vector<int> filterIndices(const std::string& chapter, const std::string& search);
 std::vector<uint32_t> candidatesFor(const Entry& e);  // mission id / hint / _PARENT / script hash candidates
-#if !(defined(_WIN32) && defined(_MSC_VER))
+#if !((defined(_WIN32) && defined(_MSC_VER)) || defined(PENGVIN_NATIVE))
 void simReset();
 void simConfigure(bool supported, bool active, uint32_t activeHash, uint32_t replayFlags, int invokeError, uint32_t resolvedHash);
 void simSetStatus(bool active, uint32_t activeHash, uint32_t replayFlags);
